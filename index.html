@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>#フラれきフットサル</title>
+<style>
+  :root{ --bg:#070a08; --surface:#10160f; --surface2:#161e15; --text:#eafff0; --muted:#9db8a4; --border:#243526; --accent:#2bf573; --accent-dim:#14532d; }
+  *{ box-sizing:border-box; }
+  body{ margin:0; background:radial-gradient(1200px 500px at 50% -10%, rgba(43,245,115,.14), transparent 60%), var(--bg); color:var(--text); font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif; }
+  .wrap{ max-width:860px; margin:0 auto; padding:20px 16px 60px; }
+  h1{ font-size:clamp(24px,6vw,40px); margin:8px 0 2px; color:var(--accent); text-shadow:0 0 18px rgba(43,245,115,.55); letter-spacing:.02em; }
+  .sub{ color:var(--muted); margin:0 0 6px; }
+  .status{ font-size:13px; color:var(--muted); margin-bottom:14px; }
+  .status .live{ color:var(--accent); }
+  .tabs{ display:flex; gap:8px; margin:14px 0 18px; flex-wrap:wrap; }
+  .tab{ background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:999px; padding:9px 16px; cursor:pointer; font-size:15px; }
+  .tab.active{ border-color:var(--accent); color:var(--accent); box-shadow:0 0 12px rgba(43,245,115,.35); }
+  .card{ background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:16px; margin-bottom:14px; }
+  .card h2{ margin:0 0 10px; font-size:18px; }
+  input[type=text], textarea, select{ background:var(--surface2); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:9px 10px; font-size:15px; width:100%; }
+  textarea{ min-height:90px; }
+  button{ background:var(--surface2); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:8px 13px; cursor:pointer; font-size:14px; }
+  button.primary{ background:var(--accent); color:#04140a; border-color:var(--accent); font-weight:700; box-shadow:0 0 14px rgba(43,245,115,.4); }
+  button:disabled{ opacity:.45; cursor:not-allowed; }
+  .row{ display:flex; gap:8px; align-items:center; }
+  .row > *{ flex:0 0 auto; } .row .grow{ flex:1 1 auto; }
+  .player{ display:flex; align-items:center; gap:8px; padding:7px 0; border-bottom:1px solid var(--border); }
+  .player:last-child{ border-bottom:none; }
+  .player .name{ flex:1; }
+  .teamgrid{ display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:14px; }
+  .teamcard{ border-top:4px solid var(--tc,#888); }
+  .member{ padding:6px 8px; border-radius:8px; cursor:default; }
+  .swapmode .member{ cursor:pointer; border:1px dashed var(--border); margin-bottom:4px; }
+  .member.selected{ background:var(--accent-dim); outline:2px solid var(--accent); }
+  .match{ display:flex; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--border); flex-wrap:wrap; }
+  .match:last-child{ border-bottom:none; }
+  .score{ display:flex; align-items:center; gap:6px; }
+  .score b{ font-size:20px; min-width:26px; text-align:center; }
+  .score button{ width:34px; height:34px; padding:0; font-size:17px; }
+  table{ width:100%; border-collapse:collapse; font-size:14px; }
+  th, td{ padding:7px 6px; border-bottom:1px solid var(--border); text-align:center; }
+  th:first-child, td:first-child{ text-align:left; }
+  .champion{ background:linear-gradient(90deg, rgba(43,245,115,.25), rgba(43,245,115,.05)); border:1px solid var(--accent); border-radius:14px; padding:16px; text-align:center; font-size:19px; font-weight:700; margin-bottom:14px; box-shadow:0 0 18px rgba(43,245,115,.3); }
+  .notice{ background:#2a1408; border:1px solid #a16207; color:#fde68a; border-radius:12px; padding:14px; margin-bottom:14px; font-size:14px; line-height:1.6; }
+  .small{ font-size:13px; color:var(--muted); }
+  .hidden{ display:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>#フラれきフットサル</h1>
+  <p class="sub">2026年12月5日（土）開催 ・ みんなで更新できる共有版</p>
+  <p class="status" id="status">接続中…</p>
+
+  <div id="setupNotice" class="notice hidden">
+    Firebaseの設定がまだ入っていません。管理者が firebaseConfig を設定すると、全員で共有・更新できるようになります。
+  </div>
+  <div id="champion" class="champion hidden"></div>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="players">参加者</button>
+    <button class="tab" data-tab="teams">チーム分け</button>
+    <button class="tab" data-tab="matches">対戦・スコア</button>
+    <button class="tab" data-tab="standings">順位表</button>
+  </div>
+
+  <section id="tab-players">
+    <div class="card">
+      <h2>参加者を追加</h2>
+      <div class="row"><input type="text" id="newName" class="grow" placeholder="名前"><button class="primary" id="addBtn">追加</button></div>
+      <p class="small">まとめて追加（1行に1人）</p>
+      <textarea id="bulkNames" placeholder="名前を改行で貼り付け"></textarea>
+      <div class="row" style="margin-top:8px"><button id="bulkBtn">一括追加</button><span class="small" id="playerCount"></span></div>
+    </div>
+    <div class="card"><h2>参加者一覧</h2><div id="playerList"></div></div>
+  </section>
+
+  <section id="tab-teams" class="hidden">
+    <div class="card">
+      <h2>チーム分け</h2>
+      <div class="row">
+        <label>チーム数 <select id="teamCount" style="width:auto">
+          <option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option>
+        </select></label>
+        <button class="primary" id="shuffleBtn">シャッフルで分ける</button>
+        <button id="swapModeBtn">メンバーを入れ替える</button>
+      </div>
+      <p class="small" id="swapHint" class="hidden"></p>
+    </div>
+    <div class="teamgrid" id="teamGrid"></div>
+    <div class="card hidden" id="unassignedCard"><h2>未所属</h2><div id="unassignedList"></div></div>
+  </section>
+
+  <section id="tab-matches" class="hidden">
+    <div class="card"><h2>対戦・スコア</h2><div id="matchList"></div>
+    <p class="small">＋／−でスコアを変えると、全員の画面と順位表にすぐ反映されます。</p></div>
+  </section>
+
+  <section id="tab-standings" class="hidden">
+    <div class="card"><h2>順位表</h2><div id="standingsTable"></div></div>
+  </section>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+import { getDatabase, ref, onValue, set } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-database.js";
+
+/* ===== 管理者がここにFirebaseの設定を貼る ===== */
+const firebaseConfig = {
+  apiKey: "AIzaSyCpccYgaZVGwekDGO_yjVyDq40Uawvz4dY",
+  authDomain: "furareki-futsal.firebaseapp.com",
+  databaseURL: "https://furareki-futsal-default-rtdb.firebaseio.com",
+  projectId: "furareki-futsal",
+  storageBucket: "furareki-futsal.firebasestorage.app",
+  messagingSenderId: "852525371349",
+  appId: "1:852525371349:web:ae0e287a063f7f5e81375c"
+};
+/* ============================================= */
+
+const TEAM_COLORS = ["#f97316","#38bdf8","#2bf573","#facc15","#f472b6","#a78bfa","#f87171","#4ade80"];
+const PATH = "tournaments/furareki-futsal/state";
+
+const SEED = {
+  teamCount: 3,
+  teamNames: {},
+  players: [
+    ["れき",2],["オレンジ",0],["ゆり",1],["フライドレモン",1],["よーいち",1],["きっくん",1],
+    ["リョウ",0],["サガ",0],["シン太郎",1],["わっち",0],["せぬーと",2],["レジェ",1],
+    ["ともや",2],["ぐっち",2],["コスモ",2],["ゆき",0],["べるぐり",2],["そーいち",0],
+    ["ぽて",0],["アキ",1],["さとみっけん",2]
+  ].map(([name, teamId], i) => ({ id: i + 1, name, teamId })),
+  matches: [
+    { id: 1, teamA: 1, teamB: 2, scoreA: null, scoreB: null },
+    { id: 2, teamA: 0, teamB: 2, scoreA: null, scoreB: null },
+    { id: 3, teamA: 0, teamB: 1, scoreA: null, scoreB: null }
+  ]
+};
+
+let state = structuredClone(SEED);
+let db = null, stateRef = null, connected = false;
+let swapMode = false, swapFirst = null;
+
+const $ = id => document.getElementById(id);
+const teamName = i => (state.teamNames && state.teamNames[i]) || `チーム${i + 1}`;
+
+function save() {
+  if (!connected) { render(); return; }
+  set(stateRef, state).catch(e => { $("status").textContent = "保存に失敗しました: " + e.message; });
+}
+
+function standings() {
+  const rows = Array.from({ length: state.teamCount }, (_, i) => ({ i, p:0, w:0, d:0, l:0, gf:0, ga:0, pts:0 }));
+  for (const m of state.matches) {
+    if (m.scoreA === null || m.scoreB === null) continue;
+    const A = rows[m.teamA], B = rows[m.teamB];
+    A.p++; B.p++; A.gf += m.scoreA; A.ga += m.scoreB; B.gf += m.scoreB; B.ga += m.scoreA;
+    if (m.scoreA > m.scoreB) { A.w++; B.l++; A.pts += 3; }
+    else if (m.scoreA < m.scoreB) { B.w++; A.l++; B.pts += 3; }
+    else { A.d++; B.d++; A.pts++; B.pts++; }
+  }
+  rows.sort((a,b) => b.pts - a.pts || (b.gf - b.ga) - (a.gf - a.ga) || b.gf - a.gf || a.i - b.i);
+  return rows;
+}
+
+function render() {
+  $("playerCount").textContent = `現在 ${state.players.length} 名`;
+  $("playerList").innerHTML = state.players.map(p => `
+    <div class="player"><span class="name">${escapeHtml(p.name)}</span>
+      <button data-rename="${p.id}">名前変更</button>
+      <button data-remove="${p.id}">削除</button></div>`).join("") || '<p class="small">まだ参加者がいません</p>';
+
+  $("teamCount").value = String(state.teamCount);
+  $("teamGrid").innerHTML = Array.from({ length: state.teamCount }, (_, i) => `
+    <div class="card teamcard" style="--tc:${TEAM_COLORS[i % TEAM_COLORS.length]}">
+      <h2>${escapeHtml(teamName(i))} <button data-teamrename="${i}" style="float:right">チーム名変更</button></h2>
+      ${state.players.filter(p => p.teamId === i).map(p =>
+        `<div class="member ${swapFirst === p.id ? "selected" : ""}" data-member="${p.id}">${escapeHtml(p.name)}</div>`).join("") || '<p class="small">メンバーなし</p>'}
+    </div>`).join("");
+  const un = state.players.filter(p => p.teamId === null || p.teamId === undefined);
+  $("unassignedCard").classList.toggle("hidden", un.length === 0);
+  $("unassignedList").innerHTML = un.map(p => `<div class="member">${escapeHtml(p.name)}</div>`).join("");
+  $("swapHint").textContent = swapMode ? "入れ替えたい2人を順にタップしてください" : "";
+  $("teamGrid").classList.toggle("swapmode", swapMode);
+
+  $("matchList").innerHTML = state.matches.map(m => `
+    <div class="match"><span class="grow" style="flex:1">${escapeHtml(teamName(m.teamA))} vs ${escapeHtml(teamName(m.teamB))}</span>
+      <span class="score"><button data-score="${m.id}|A|-1">−</button><b>${m.scoreA ?? "–"}</b><button data-score="${m.id}|A|1">＋</button></span>
+      <span>:</span>
+      <span class="score"><button data-score="${m.id}|B|-1">−</button><b>${m.scoreB ?? "–"}</b><button data-score="${m.id}|B|1">＋</button></span>
+      <button data-clear="${m.id}">リセット</button></div>`).join("") || '<p class="small">チーム分けをすると対戦表が作られます</p>';
+
+  const rows = standings();
+  $("standingsTable").innerHTML = `<table><tr><th>順位</th><th>チーム</th><th>試合</th><th>勝</th><th>分</th><th>敗</th><th>得失点差</th><th>勝ち点</th></tr>
+    ${rows.map((r, idx) => `<tr><td>${idx + 1}</td><td>${escapeHtml(teamName(r.i))}</td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gf - r.ga > 0 ? "+" : ""}${r.gf - r.ga}</td><td><b>${r.pts}</b></td></tr>`).join("")}</table>`;
+
+  const allDone = state.matches.length > 0 && state.matches.every(m => m.scoreA !== null && m.scoreB !== null);
+  $("champion").classList.toggle("hidden", !allDone);
+  if (allDone) $("champion").textContent = `🏆 優勝: ${teamName(rows[0].i)}`;
+}
+
+function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
+
+function shuffle() {
+  const arr = [...state.players];
+  for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
+  arr.forEach((p, idx) => { p.teamId = idx % state.teamCount; });
+  state.players = arr;
+  state.matches = [];
+  let id = 1;
+  for (let a = 0; a < state.teamCount; a++) for (let b = a + 1; b < state.teamCount; b++)
+    state.matches.push({ id: id++, teamA: a, teamB: b, scoreA: null, scoreB: null });
+  save();
+}
+
+document.addEventListener("click", e => {
+  const t = e.target;
+  if (t.classList.contains("tab")) {
+    document.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x === t));
+    ["players","teams","matches","standings"].forEach(k => $("tab-" + k).classList.toggle("hidden", k !== t.dataset.tab));
+  }
+  if (t.id === "addBtn") {
+    const name = $("newName").value.trim(); if (!name) return;
+    state.players.push({ id: Date.now(), name, teamId: null }); $("newName").value = ""; save();
+  }
+  if (t.id === "bulkBtn") {
+    const names = $("bulkNames").value.split("\n").map(s => s.trim()).filter(Boolean);
+    names.forEach((name, i) => state.players.push({ id: Date.now() + i, name, teamId: null }));
+    $("bulkNames").value = ""; save();
+  }
+  if (t.id === "shuffleBtn") shuffle();
+  if (t.id === "swapModeBtn") { swapMode = !swapMode; swapFirst = null; t.textContent = swapMode ? "入れ替えモード終了" : "メンバーを入れ替える"; render(); }
+  if (t.dataset.rename) {
+    const p = state.players.find(x => x.id == t.dataset.rename);
+    const name = prompt("名前を変更", p.name); if (name && name.trim()) { p.name = name.trim(); save(); }
+  }
+  if (t.dataset.remove) {
+    const p = state.players.find(x => x.id == t.dataset.remove);
+    if (confirm(`${p.name} を削除しますか？`)) { state.players = state.players.filter(x => x.id != t.dataset.remove); save(); }
+  }
+  if (t.dataset.teamrename !== undefined && t.dataset.teamrename !== "") {
+    const i = Number(t.dataset.teamrename);
+    const name = prompt("チーム名を変更（空でリセット）", teamName(i));
+    if (name !== null) { state.teamNames = state.teamNames || {}; if (name.trim()) state.teamNames[i] = name.trim(); else delete state.teamNames[i]; save(); }
+  }
+  if (swapMode && t.dataset.member) {
+    const id = Number(t.dataset.member);
+    if (swapFirst === null) { swapFirst = id; render(); }
+    else {
+      const a = state.players.find(p => p.id === swapFirst), b = state.players.find(p => p.id === id);
+      [a.teamId, b.teamId] = [b.teamId, a.teamId]; swapFirst = null; save();
+    }
+  }
+  if (t.dataset.score) {
+    const [mid, side, delta] = t.dataset.score.split("|");
+    const m = state.matches.find(x => x.id == mid);
+    const key = side === "A" ? "scoreA" : "scoreB";
+    m[key] = Math.max(0, (m[key] ?? 0) + Number(delta)); save();
+  }
+  if (t.dataset.clear) {
+    const m = state.matches.find(x => x.id == t.dataset.clear);
+    m.scoreA = null; m.scoreB = null; save();
+  }
+});
+$("teamCount").addEventListener("change", e => {
+  state.teamCount = Number(e.target.value);
+  state.players.forEach(p => p.teamId = null); state.matches = []; state.teamNames = {}; save();
+});
+
+if (firebaseConfig.apiKey && firebaseConfig.databaseURL) {
+  const app = initializeApp(firebaseConfig);
+  db = getDatabase(app);
+  stateRef = ref(db, PATH);
+  onValue(stateRef, snap => {
+    const v = snap.val();
+    if (v === null) { set(stateRef, SEED); return; }
+    state = v; connected = true;
+    $("status").innerHTML = '<span class="live">● 共有中</span> みんなの更新が自動で反映されます';
+    render();
+  }, err => { $("status").textContent = "接続エラー: " + err.message; });
+} else {
+  $("setupNotice").classList.remove("hidden");
+  $("status").textContent = "ローカル表示中（未接続）";
+  render();
+}
+</script>
+</body>
+</html>

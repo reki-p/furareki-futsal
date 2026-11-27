@@ -64,13 +64,13 @@
   <div id="champion" class="champion hidden"></div>
 
   <div class="tabs">
-    <button class="tab active" data-tab="players">参加者</button>
+    <button class="tab active edit-only" data-tab="players">参加者</button>
     <button class="tab" data-tab="teams">チーム分け</button>
     <button class="tab" data-tab="matches">対戦・スコア</button>
     <button class="tab" data-tab="standings">順位表</button>
   </div>
 
-  <section id="tab-players">
+  <section id="tab-players" class="edit-only">
     <div class="card edit-only">
       <h2>参加者を追加</h2>
       <div class="row"><input type="text" id="newName" class="grow" placeholder="名前"><button class="primary" id="addBtn">追加</button></div>
@@ -315,6 +315,10 @@ if (firebaseConfig.apiKey && firebaseConfig.databaseURL) {
     document.body.classList.toggle("viewonly", !isOrganizer);
     $("authBtn").textContent = user ? "ログアウト" : "主催者ログイン";
     $("authState").textContent = isOrganizer ? "主催者としてログイン中（編集できます）" : (user ? "このアカウントには編集権限がありません" : "閲覧モード（編集は主催者のみ）");
+    if (!isOrganizer) {
+      document.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x.dataset.tab === "teams"));
+      ["players","teams","matches","standings"].forEach(k => $("tab-" + k).classList.toggle("hidden", k !== "teams"));
+    }
     render();
   });
   onValue(stateRef, snap => {

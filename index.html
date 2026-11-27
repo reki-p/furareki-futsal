@@ -45,13 +45,18 @@
   .notice{ background:#2a1408; border:1px solid #a16207; color:#fde68a; border-radius:12px; padding:14px; margin-bottom:14px; font-size:14px; line-height:1.6; }
   .small{ font-size:13px; color:var(--muted); }
   .hidden{ display:none; }
+  body.viewonly .edit-only{ display:none !important; }
 </style>
 </head>
-<body>
+<body class="viewonly">
 <div class="wrap">
   <h1>#フラれきフットサル</h1>
-  <p class="sub">2026年12月5日（土）開催 ・ みんなで更新できる共有版</p>
+  <p class="sub">2026年12月5日（土）開催 ・ みんなで見られる共有版</p>
   <p class="status" id="status">接続中…</p>
+  <div class="row" style="margin-bottom:12px">
+    <button id="authBtn">主催者ログイン</button>
+    <span class="small" id="authState">閲覧モード（編集は主催者のみ）</span>
+  </div>
 
   <div id="setupNotice" class="notice hidden">
     Firebaseの設定がまだ入っていません。管理者が firebaseConfig を設定すると、全員で共有・更新できるようになります。
@@ -66,7 +71,7 @@
   </div>
 
   <section id="tab-players">
-    <div class="card">
+    <div class="card edit-only">
       <h2>参加者を追加</h2>
       <div class="row"><input type="text" id="newName" class="grow" placeholder="名前"><button class="primary" id="addBtn">追加</button></div>
       <p class="small">まとめて追加（1行に1人）</p>
@@ -77,7 +82,7 @@
   </section>
 
   <section id="tab-teams" class="hidden">
-    <div class="card">
+    <div class="card edit-only">
       <h2>チーム分け</h2>
       <div class="row">
         <label>チーム数 <select id="teamCount" style="width:auto">
@@ -105,6 +110,10 @@
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
 import { getDatabase, ref, onValue, set } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-database.js";
+import { getAuth, signInWithPopup, signInWithRedirect, GoogleAuthProvider, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
+
+const ORGANIZER_EMAIL = "itagaki350127@gmail.com";
+let currentUser = null, isOrganizer = false;
 
 /* ===== 管理者がここにFirebaseの設定を貼る ===== */
 const firebaseConfig = {
@@ -145,6 +154,7 @@ const $ = id => document.getElementById(id);
 const teamName = i => (state.teamNames && state.teamNames[i]) || `チーム${i + 1}`;
 
 function save() {
+  if (!isOrganizer) { render(); return; }
   if (!connected) { render(); return; }
   set(stateRef, state).catch(e => { $("status").textContent = "保存に失敗しました: " + e.message; });
 }
@@ -167,13 +177,13 @@ function render() {
   $("playerCount").textContent = `現在 ${state.players.length} 名`;
   $("playerList").innerHTML = state.players.map(p => `
     <div class="player"><span class="name">${escapeHtml(p.name)}</span>
-      <button data-rename="${p.id}">名前変更</button>
-      <button data-remove="${p.id}">削除</button></div>`).join("") || '<p class="small">まだ参加者がいません</p>';
+      <button class="edit-only" data-rename="${p.id}">名前変更</button>
+      <button class="edit-only" data-remove="${p.id}">削除</button></div>`).join("") || '<p class="small">まだ参加者がいません</p>';
 
   $("teamCount").value = String(state.teamCount);
   $("teamGrid").innerHTML = Array.from({ length: state.teamCount }, (_, i) => `
     <div class="card teamcard" style="--tc:${TEAM_COLORS[i % TEAM_COLORS.length]}">
-      <h2>${escapeHtml(teamName(i))} <button data-teamrename="${i}" style="float:right">チーム名変更</button></h2>
+      <h2>${escapeHtml(teamName(i))} <button class="edit-only" data-teamrename="${i}" style="float:right">チーム名変更</button></h2>
       ${state.players.filter(p => p.teamId === i).map(p =>
         `<div class="member ${swapFirst === p.id ? "selected" : ""}" data-member="${p.id}">${escapeHtml(p.name)}</div>`).join("") || '<p class="small">メンバーなし</p>'}
     </div>`).join("");
@@ -185,10 +195,10 @@ function render() {
 
   $("matchList").innerHTML = state.matches.map(m => `
     <div class="match"><span class="grow" style="flex:1">${escapeHtml(teamName(m.teamA))} vs ${escapeHtml(teamName(m.teamB))}</span>
-      <span class="score"><button data-score="${m.id}|A|-1">−</button><b>${m.scoreA ?? "–"}</b><button data-score="${m.id}|A|1">＋</button></span>
+      <span class="score"><button class="edit-only" data-score="${m.id}|A|-1">−</button><b>${m.scoreA ?? "–"}</b><button class="edit-only" data-score="${m.id}|A|1">＋</button></span>
       <span>:</span>
-      <span class="score"><button data-score="${m.id}|B|-1">−</button><b>${m.scoreB ?? "–"}</b><button data-score="${m.id}|B|1">＋</button></span>
-      <button data-clear="${m.id}">リセット</button></div>`).join("") || '<p class="small">チーム分けをすると対戦表が作られます</p>';
+      <span class="score"><button class="edit-only" data-score="${m.id}|B|-1">−</button><b>${m.scoreB ?? "–"}</b><button class="edit-only" data-score="${m.id}|B|1">＋</button></span>
+      <button class="edit-only" data-clear="${m.id}">リセット</button></div>`).join("") || '<p class="small">チーム分けをすると対戦表が作られます</p>';
 
   const rows = standings();
   $("standingsTable").innerHTML = `<table><tr><th>順位</th><th>チーム</th><th>試合</th><th>勝</th><th>分</th><th>敗</th><th>得失点差</th><th>勝ち点</th></tr>
@@ -215,6 +225,16 @@ function shuffle() {
 
 document.addEventListener("click", e => {
   const t = e.target;
+  if (t.id === "authBtn") {
+    if (!window.__auth) return;
+    if (currentUser) { signOut(window.__auth); }
+    else {
+      const provider = new GoogleAuthProvider();
+      signInWithPopup(window.__auth, provider).catch(() => signInWithRedirect(window.__auth, provider));
+    }
+    return;
+  }
+  if (!isOrganizer && (t.dataset.rename || t.dataset.remove || t.dataset.teamrename || t.dataset.score || t.dataset.clear || ["addBtn","bulkBtn","shuffleBtn","swapModeBtn"].includes(t.id))) return;
   if (t.classList.contains("tab")) {
     document.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x === t));
     ["players","teams","matches","standings"].forEach(k => $("tab-" + k).classList.toggle("hidden", k !== t.dataset.tab));
@@ -263,6 +283,7 @@ document.addEventListener("click", e => {
   }
 });
 $("teamCount").addEventListener("change", e => {
+  if (!isOrganizer) { e.target.value = String(state.teamCount); return; }
   state.teamCount = Number(e.target.value);
   state.players.forEach(p => p.teamId = null); state.matches = []; state.teamNames = {}; save();
 });
@@ -271,11 +292,21 @@ if (firebaseConfig.apiKey && firebaseConfig.databaseURL) {
   const app = initializeApp(firebaseConfig);
   db = getDatabase(app);
   stateRef = ref(db, PATH);
+  const auth = getAuth(app);
+  window.__auth = auth;
+  onAuthStateChanged(auth, user => {
+    currentUser = user;
+    isOrganizer = !!user && user.email === ORGANIZER_EMAIL;
+    document.body.classList.toggle("viewonly", !isOrganizer);
+    $("authBtn").textContent = user ? "ログアウト" : "主催者ログイン";
+    $("authState").textContent = isOrganizer ? "主催者としてログイン中（編集できます）" : (user ? "このアカウントには編集権限がありません" : "閲覧モード（編集は主催者のみ）");
+    render();
+  });
   onValue(stateRef, snap => {
     const v = snap.val();
-    if (v === null) { set(stateRef, SEED); return; }
+    if (v === null) { if (isOrganizer) set(stateRef, SEED); connected = true; render(); return; }
     state = v; connected = true;
-    $("status").innerHTML = '<span class="live">● 共有中</span> みんなの更新が自動で反映されます';
+    $("status").innerHTML = '<span class="live">● 共有中</span> 最新の結果が自動で反映されます';
     render();
   }, err => { $("status").textContent = "接続エラー: " + err.message; });
 } else {

@@ -162,7 +162,7 @@ function save() {
 function standings() {
   const rows = Array.from({ length: state.teamCount }, (_, i) => ({ i, p:0, w:0, d:0, l:0, gf:0, ga:0, pts:0 }));
   for (const m of state.matches) {
-    if (m.scoreA === null || m.scoreB === null) continue;
+    if (m.scoreA == null || m.scoreB == null) continue;
     const A = rows[m.teamA], B = rows[m.teamB];
     A.p++; B.p++; A.gf += m.scoreA; A.ga += m.scoreB; B.gf += m.scoreB; B.ga += m.scoreA;
     if (m.scoreA > m.scoreB) { A.w++; B.l++; A.pts += 3; }
@@ -185,7 +185,7 @@ function render() {
     <div class="card teamcard" style="--tc:${TEAM_COLORS[i % TEAM_COLORS.length]}">
       <h2>${escapeHtml(teamName(i))} <button class="edit-only" data-teamrename="${i}" style="float:right">チーム名変更</button></h2>
       ${state.players.filter(p => p.teamId === i).map(p =>
-        `<div class="member ${swapFirst === p.id ? "selected" : ""}" data-member="${p.id}">${escapeHtml(p.name)}</div>`).join("") || '<p class="small">メンバーなし</p>'}
+        `<div class="member ${swapFirst === p.id ? "selected" : ""}" data-member="${p.id}" style="display:flex;align-items:center;gap:6px"><span style="flex:1">${escapeHtml(p.name)}</span><span class="edit-only"><button data-movedir="${p.id}|-1" title="上へ">↑</button> <button data-movedir="${p.id}|1" title="下へ">↓</button></span></div>`).join("") || '<p class="small">メンバーなし</p>'}
     </div>`).join("");
   const un = state.players.filter(p => p.teamId === null || p.teamId === undefined);
   $("unassignedCard").classList.toggle("hidden", un.length === 0);
@@ -204,7 +204,7 @@ function render() {
   $("standingsTable").innerHTML = `<table><tr><th>順位</th><th>チーム</th><th>試合</th><th>勝</th><th>分</th><th>敗</th><th>得失点差</th><th>勝ち点</th></tr>
     ${rows.map((r, idx) => `<tr><td>${idx + 1}</td><td>${escapeHtml(teamName(r.i))}</td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gf - r.ga > 0 ? "+" : ""}${r.gf - r.ga}</td><td><b>${r.pts}</b></td></tr>`).join("")}</table>`;
 
-  const allDone = state.matches.length > 0 && state.matches.every(m => m.scoreA !== null && m.scoreB !== null);
+  const allDone = state.matches.length > 0 && state.matches.every(m => m.scoreA != null && m.scoreB != null);
   $("champion").classList.toggle("hidden", !allDone);
   if (allDone) $("champion").textContent = `🏆 優勝: ${teamName(rows[0].i)}`;
 }
@@ -234,7 +234,7 @@ document.addEventListener("click", e => {
     }
     return;
   }
-  if (!isOrganizer && (t.dataset.rename || t.dataset.remove || t.dataset.teamrename || t.dataset.score || t.dataset.clear || ["addBtn","bulkBtn","shuffleBtn","swapModeBtn"].includes(t.id))) return;
+  if (!isOrganizer && (t.dataset.rename || t.dataset.remove || t.dataset.teamrename || t.dataset.score || t.dataset.clear || t.dataset.movedir || ["addBtn","bulkBtn","shuffleBtn","swapModeBtn"].includes(t.id))) return;
   if (t.classList.contains("tab")) {
     document.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x === t));
     ["players","teams","matches","standings"].forEach(k => $("tab-" + k).classList.toggle("hidden", k !== t.dataset.tab));
@@ -262,6 +262,21 @@ document.addEventListener("click", e => {
     const i = Number(t.dataset.teamrename);
     const name = prompt("チーム名を変更（空でリセット）", teamName(i));
     if (name !== null) { state.teamNames = state.teamNames || {}; if (name.trim()) state.teamNames[i] = name.trim(); else delete state.teamNames[i]; save(); }
+  }
+  if (t.dataset.movedir) {
+    const [pid, dir] = t.dataset.movedir.split("|");
+    const p = state.players.find(x => x.id == pid);
+    if (p) {
+      const mates = state.players.filter(x => x.teamId === p.teamId);
+      const mi = mates.indexOf(p);
+      const target = mates[mi + Number(dir)];
+      if (target) {
+        const ai = state.players.indexOf(p), bi = state.players.indexOf(target);
+        [state.players[ai], state.players[bi]] = [state.players[bi], state.players[ai]];
+        save();
+      }
+    }
+    return;
   }
   if (swapMode && t.dataset.member) {
     const id = Number(t.dataset.member);
@@ -305,6 +320,8 @@ if (firebaseConfig.apiKey && firebaseConfig.databaseURL) {
   onValue(stateRef, snap => {
     const v = snap.val();
     if (v === null) { if (isOrganizer) set(stateRef, SEED); connected = true; render(); return; }
+    v.matches = (v.matches || []).map(m => ({ ...m, scoreA: m.scoreA ?? null, scoreB: m.scoreB ?? null }));
+    v.teamNames = v.teamNames || {};
     state = v; connected = true;
     $("status").innerHTML = '<span class="live">● 共有中</span> 最新の結果が自動で反映されます';
     render();

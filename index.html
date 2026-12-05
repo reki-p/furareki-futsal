@@ -178,7 +178,26 @@ let db = null, stateRef = null, connected = false;
 let swapMode = false, swapFirst = null;
 
 const $ = id => document.getElementById(id);
-const teamName = i => (state.teamNames && state.teamNames[i]) || `チーム${i + 1}`;
+const teamName = (i, setNo) => {
+  if (setNo && state.teamNamesBySet && state.teamNamesBySet[setNo] && state.teamNamesBySet[setNo][i]) return state.teamNamesBySet[setNo][i];
+  return (state.teamNames && state.teamNames[i]) || `チーム${i + 1}`;
+};
+const SET1_ORIGINAL_NAMES = ["チーム(そー)1", "BOB", "チームれき?!"];
+let migrationTried = false;
+function maybeMigrateSetNames() {
+  if (!isOrganizer || !connected || !stateRef || migrationTried) return;
+  if (state.teamNamesBySet) return;
+  migrationTried = true;
+  const cs = currentSetCount();
+  if (cs < 2) {
+    state.teamNamesBySet = { 1: [...(state.teamNames || [])] };
+  } else {
+    const bySet = { 1: [...SET1_ORIGINAL_NAMES] };
+    bySet[cs] = [...(state.teamNames || [])];
+    state.teamNamesBySet = bySet;
+  }
+  save();
+}
 
 function save() {
   if (!isOrganizer) { render(); return; }
@@ -226,9 +245,9 @@ function standings(matchList = state.matches) {
   return rows;
 }
 
-function standingsTableHtml(rows) {
+function standingsTableHtml(rows, setNo) {
   return `<table><tr><th>順位</th><th>チーム</th><th>試合</th><th>勝</th><th>分</th><th>敗</th><th>得失点差</th><th>勝ち点</th></tr>
-    ${rows.map((r, idx) => `<tr><td>${idx + 1}</td><td>${escapeHtml(teamName(r.i))}</td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gf - r.ga > 0 ? "+" : ""}${r.gf - r.ga}</td><td><b>${r.pts}</b></td></tr>`).join("")}</table>`;
+    ${rows.map((r, idx) => `<tr><td>${idx + 1}</td><td>${escapeHtml(teamName(r.i, setNo))}</td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gf - r.ga > 0 ? "+" : ""}${r.gf - r.ga}</td><td><b>${r.pts}</b></td></tr>`).join("")}</table>`;
 }
 
 function isSetComplete(setNo) {
@@ -247,7 +266,7 @@ function render() {
   $("roundSetCount").value = String(currentSetCount());
   $("teamGrid").innerHTML = Array.from({ length: state.teamCount }, (_, i) => `
     <div class="card teamcard" style="--tc:${TEAM_COLORS[i % TEAM_COLORS.length]}">
-      <h2>${escapeHtml(teamName(i))} <button class="edit-only" data-teamrename="${i}" style="float:right">チーム名変更</button></h2>
+      <h2>${escapeHtml(teamName(i, currentSetCount()))} <button class="edit-only" data-teamrename="${i}" style="float:right">チーム名変更</button></h2>
       ${state.players.filter(p => p.teamId === i).map(p =>
         `<div class="member ${swapFirst === p.id ? "selected" : ""}" data-member="${p.id}" style="display:flex;align-items:center;gap:6px"><span style="flex:1">${escapeHtml(p.name)}</span><span class="edit-only"><button data-movedir="${p.id}|-1" title="上へ">↑</button> <button data-movedir="${p.id}|1" title="下へ">↓</button></span></div>`).join("") || '<p class="small">メンバーなし</p>'}
     </div>`).join("");
@@ -266,7 +285,7 @@ function render() {
       matchHtml.push(`<h3 class="set-heading">第${setNo}セット</h3>`);
     }
     matchHtml.push(`
-    <div class="match"><span class="grow" style="flex:1">${escapeHtml(teamName(m.teamA))} vs ${escapeHtml(teamName(m.teamB))}</span>
+    <div class="match"><span class="grow" style="flex:1">${escapeHtml(teamName(m.teamA, setNo))} vs ${escapeHtml(teamName(m.teamB, setNo))}</span>
       <span class="score"><button class="edit-only" data-score="${m.id}|A|-1">−</button><b>${m.scoreA ?? "–"}</b><button class="edit-only" data-score="${m.id}|A|1">＋</button></span>
       <span>:</span>
       <span class="score"><button class="edit-only" data-score="${m.id}|B|-1">−</button><b>${m.scoreB ?? "–"}</b><button class="edit-only" data-score="${m.id}|B|1">＋</button></span>
@@ -275,7 +294,7 @@ function render() {
   $("matchList").innerHTML = matchHtml.join("") || '<p class="small">チーム分けをすると対戦表が作られます</p>';
 
   const rows = standings();
-  $("standingsTable").innerHTML = standingsTableHtml(rows);
+  $("standingsTable").innerHTML = standingsTableHtml(rows, currentSetCount());
 
   const setNumbers = [...new Set(state.matches.map(m => Number(m.set) || 1))].sort((a, b) => a - b);
   const setWinners = [];
@@ -283,15 +302,15 @@ function render() {
     const setMatches = state.matches.filter(m => (Number(m.set) || 1) === setNo);
     const setRows = standings(setMatches);
     const complete = isSetComplete(setNo);
-    if (complete) setWinners.push({ setNo, team: teamName(setRows[0].i) });
+    if (complete) setWinners.push({ setNo, team: teamName(setRows[0].i, setNo) });
     return `<div class="card"><h2>第${setNo}セット順位</h2>
-      ${complete ? `<div class="set-winner">🏆 第${setNo}セット優勝：${escapeHtml(teamName(setRows[0].i))}</div>` : ""}
-      ${standingsTableHtml(setRows)}</div>`;
+      ${complete ? `<div class="set-winner">🏆 第${setNo}セット優勝：${escapeHtml(teamName(setRows[0].i, setNo))}</div>` : ""}
+      ${standingsTableHtml(setRows, setNo)}</div>`;
   }).join("");
 
   const allDone = state.matches.length > 0 && state.matches.every(m => m.scoreA != null && m.scoreB != null);
   const championLines = [];
-  if (allDone) championLines.push(`🏆 総合優勝：${escapeHtml(teamName(rows[0].i))}`);
+  if (allDone) championLines.push(`🏆 総合優勝：${escapeHtml(teamName(rows[0].i, currentSetCount()))}`);
   championLines.push(...setWinners.map(w => `🏆 第${w.setNo}セット優勝：${escapeHtml(w.team)}`));
   $("champion").classList.toggle("hidden", championLines.length === 0);
   if (championLines.length) $("champion").innerHTML = championLines.join("<br>");
@@ -306,6 +325,7 @@ function shuffle() {
   state.players = arr;
   state.roundCount = currentSetCount();
   state.matches = buildMatches(state.roundCount);
+  state.teamNamesBySet = null;
   save();
 }
 
@@ -341,6 +361,7 @@ document.addEventListener("click", e => {
     if (hasScores && !confirm("入力済みのスコアをリセットして、対戦表を作り直しますか？")) { render(); return; }
     state.roundCount = count;
     state.matches = buildMatches(count);
+    state.teamNamesBySet = null;
     save();
   }
   if (t.id === "addRoundBtn") {
@@ -361,8 +382,16 @@ document.addEventListener("click", e => {
   }
   if (t.dataset.teamrename !== undefined && t.dataset.teamrename !== "") {
     const i = Number(t.dataset.teamrename);
-    const name = prompt("チーム名を変更（空でリセット）", teamName(i));
-    if (name !== null) { state.teamNames = state.teamNames || {}; if (name.trim()) state.teamNames[i] = name.trim(); else delete state.teamNames[i]; save(); }
+    const cs = currentSetCount();
+    const name = prompt("チーム名を変更（空でリセット）", teamName(i, cs));
+    if (name !== null) {
+      state.teamNames = state.teamNames || {};
+      state.teamNamesBySet = state.teamNamesBySet || {};
+      state.teamNamesBySet[cs] = state.teamNamesBySet[cs] || [];
+      if (name.trim()) { state.teamNames[i] = name.trim(); state.teamNamesBySet[cs][i] = name.trim(); }
+      else { delete state.teamNames[i]; delete state.teamNamesBySet[cs][i]; }
+      save();
+    }
   }
   const moveEl = t.closest("[data-movedir]");
   if (moveEl) {
@@ -404,7 +433,7 @@ $("teamCount").addEventListener("change", e => {
   if (!isOrganizer) { e.target.value = String(state.teamCount); return; }
   state.teamCount = Number(e.target.value);
   state.roundCount = Number($("roundSetCount").value) || state.roundCount || 1;
-  state.players.forEach(p => p.teamId = null); state.matches = []; state.teamNames = {}; save();
+  state.players.forEach(p => p.teamId = null); state.matches = []; state.teamNames = {}; state.teamNamesBySet = null; save();
 });
 
 if (firebaseConfig.apiKey && firebaseConfig.databaseURL) {
@@ -424,6 +453,7 @@ if (firebaseConfig.apiKey && firebaseConfig.databaseURL) {
       ["players","teams","matches","standings"].forEach(k => $("tab-" + k).classList.toggle("hidden", k !== "teams"));
     }
     render();
+    maybeMigrateSetNames();
   });
   onValue(stateRef, snap => {
     const v = snap.val();
@@ -431,9 +461,11 @@ if (firebaseConfig.apiKey && firebaseConfig.databaseURL) {
     v.matches = (v.matches || []).map(m => ({ ...m, set: Number(m.set) || 1, scoreA: m.scoreA ?? null, scoreB: m.scoreB ?? null }));
     v.roundCount = Math.max(1, Number(v.roundCount) || 1, ...v.matches.map(m => Number(m.set) || 1));
     v.teamNames = v.teamNames || {};
+    if (v.teamNamesBySet) { for (const k of Object.keys(v.teamNamesBySet)) { const arr = v.teamNamesBySet[k]; if (arr && !Array.isArray(arr)) v.teamNamesBySet[k] = Object.values(arr); } }
     state = v; connected = true;
     $("status").innerHTML = '<span class="live">● 共有中</span> 最新の結果が自動で反映されます';
     render();
+    maybeMigrateSetNames();
   }, err => { $("status").textContent = "接続エラー: " + err.message; });
 } else {
   $("setupNotice").classList.remove("hidden");

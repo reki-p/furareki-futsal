@@ -292,8 +292,6 @@ function render() {
   }
   $("matchList").innerHTML = matchHtml.join("") || '<p class="small">チーム分けをすると対戦表が作られます</p>';
 
-  const rows = standings();
-
   const setNumbers = [...new Set(state.matches.map(m => Number(m.set) || 1))].sort((a, b) => a - b);
   const setWinners = [];
   $("setStandings").innerHTML = setNumbers.map(setNo => {
@@ -306,10 +304,7 @@ function render() {
       ${standingsTableHtml(setRows, setNo)}</div>`;
   }).join("");
 
-  const allDone = state.matches.length > 0 && state.matches.every(m => m.scoreA != null && m.scoreB != null);
-  const championLines = [];
-  if (allDone) championLines.push(`🏆 総合優勝：${escapeHtml(teamName(rows[0].i, currentSetCount()))}`);
-  championLines.push(...setWinners.map(w => `🏆 第${w.setNo}セット優勝：${escapeHtml(w.team)}`));
+  const championLines = setWinners.map(w => `🏆 第${w.setNo}セット優勝：${escapeHtml(w.team)}`);
   $("champion").classList.toggle("hidden", championLines.length === 0);
   if (championLines.length) $("champion").innerHTML = championLines.join("<br>");
 }

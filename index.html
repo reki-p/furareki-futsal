@@ -56,6 +56,8 @@
   .small{ font-size:13px; color:var(--muted); }
   .hidden{ display:none; }
   body.viewonly .edit-only{ display:none !important; }
+  .set-heading{ margin:18px 0 4px; font-size:15px; font-weight:900; font-style:italic; letter-spacing:.08em; color:var(--accent); text-transform:uppercase; }
+  .set-heading:first-child{ margin-top:2px; }
 </style>
 </head>
 <body class="viewonly">
@@ -109,6 +111,17 @@
   </section>
 
   <section id="tab-matches" class="hidden">
+    <div class="card edit-only">
+      <h2>総当たりの設定</h2>
+      <div class="row" style="flex-wrap:wrap">
+        <label>セット数 <select id="roundSetCount" style="width:auto">
+          <option>1</option><option>2</option><option>3</option><option>4</option><option>5</option>
+        </select></label>
+        <button class="primary" id="buildRoundsBtn">対戦表を作り直す</button>
+        <button id="addRoundBtn">1セット追加</button>
+      </div>
+      <p class="small">「作り直す」とスコアはリセットされます。「1セット追加」は今のスコアを残したまま、次の総当たりを追加します。</p>
+    </div>
     <div class="card"><h2>対戦・スコア</h2><div id="matchList"></div>
     <p class="small">＋／−でスコアを変えると、全員の画面と順位表にすぐ反映されます。</p></div>
   </section>
@@ -143,6 +156,7 @@ const PATH = "tournaments/furareki-futsal/state";
 
 const SEED = {
   teamCount: 3,
+  roundCount: 1,
   teamNames: {},
   players: [
     ["れき",2],["オレンジ",0],["ゆり",1],["フライドレモン",1],["よーいち",1],["きっくん",1],
@@ -151,9 +165,9 @@ const SEED = {
     ["ぽて",0],["アキ",1],["さとみっけん",2]
   ].map(([name, teamId], i) => ({ id: i + 1, name, teamId })),
   matches: [
-    { id: 1, teamA: 1, teamB: 2, scoreA: null, scoreB: null },
-    { id: 2, teamA: 0, teamB: 2, scoreA: null, scoreB: null },
-    { id: 3, teamA: 0, teamB: 1, scoreA: null, scoreB: null }
+    { id: 1, set: 1, teamA: 1, teamB: 2, scoreA: null, scoreB: null },
+    { id: 2, set: 1, teamA: 0, teamB: 2, scoreA: null, scoreB: null },
+    { id: 3, set: 1, teamA: 0, teamB: 1, scoreA: null, scoreB: null }
   ]
 };
 
@@ -168,6 +182,32 @@ function save() {
   if (!isOrganizer) { render(); return; }
   if (!connected) { render(); return; }
   set(stateRef, state).catch(e => { $("status").textContent = "保存に失敗しました: " + e.message; });
+}
+
+function pairingsForSet(setNo, startId) {
+  const matches = [];
+  let id = startId;
+  for (let a = 0; a < state.teamCount; a++) {
+    for (let b = a + 1; b < state.teamCount; b++) {
+      matches.push({ id: id++, set: setNo, teamA: a, teamB: b, scoreA: null, scoreB: null });
+    }
+  }
+  return matches;
+}
+
+function buildMatches(setCount) {
+  const matches = [];
+  let nextId = 1;
+  for (let setNo = 1; setNo <= setCount; setNo++) {
+    const setMatches = pairingsForSet(setNo, nextId);
+    matches.push(...setMatches);
+    nextId += setMatches.length;
+  }
+  return matches;
+}
+
+function currentSetCount() {
+  return Math.max(1, ...state.matches.map(m => Number(m.set) || 1), Number(state.roundCount) || 1);
 }
 
 function standings() {
@@ -192,6 +232,7 @@ function render() {
       <button class="edit-only" data-remove="${p.id}">削除</button></div>`).join("") || '<p class="small">まだ参加者がいません</p>';
 
   $("teamCount").value = String(state.teamCount);
+  $("roundSetCount").value = String(currentSetCount());
   $("teamGrid").innerHTML = Array.from({ length: state.teamCount }, (_, i) => `
     <div class="card teamcard" style="--tc:${TEAM_COLORS[i % TEAM_COLORS.length]}">
       <h2>${escapeHtml(teamName(i))} <button class="edit-only" data-teamrename="${i}" style="float:right">チーム名変更</button></h2>
@@ -204,12 +245,22 @@ function render() {
   $("swapHint").textContent = swapMode ? "入れ替えたい2人を順にタップしてください" : "";
   $("teamGrid").classList.toggle("swapmode", swapMode);
 
-  $("matchList").innerHTML = state.matches.map(m => `
+  let lastSet = 0;
+  const matchHtml = [];
+  for (const m of state.matches) {
+    const setNo = Number(m.set) || 1;
+    if (setNo !== lastSet) {
+      lastSet = setNo;
+      matchHtml.push(`<h3 class="set-heading">第${setNo}セット</h3>`);
+    }
+    matchHtml.push(`
     <div class="match"><span class="grow" style="flex:1">${escapeHtml(teamName(m.teamA))} vs ${escapeHtml(teamName(m.teamB))}</span>
       <span class="score"><button class="edit-only" data-score="${m.id}|A|-1">−</button><b>${m.scoreA ?? "–"}</b><button class="edit-only" data-score="${m.id}|A|1">＋</button></span>
       <span>:</span>
       <span class="score"><button class="edit-only" data-score="${m.id}|B|-1">−</button><b>${m.scoreB ?? "–"}</b><button class="edit-only" data-score="${m.id}|B|1">＋</button></span>
-      <button class="edit-only" data-clear="${m.id}">リセット</button></div>`).join("") || '<p class="small">チーム分けをすると対戦表が作られます</p>';
+      <button class="edit-only" data-clear="${m.id}">リセット</button></div>`);
+  }
+  $("matchList").innerHTML = matchHtml.join("") || '<p class="small">チーム分けをすると対戦表が作られます</p>';
 
   const rows = standings();
   $("standingsTable").innerHTML = `<table><tr><th>順位</th><th>チーム</th><th>試合</th><th>勝</th><th>分</th><th>敗</th><th>得失点差</th><th>勝ち点</th></tr>
@@ -227,10 +278,8 @@ function shuffle() {
   for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
   arr.forEach((p, idx) => { p.teamId = idx % state.teamCount; });
   state.players = arr;
-  state.matches = [];
-  let id = 1;
-  for (let a = 0; a < state.teamCount; a++) for (let b = a + 1; b < state.teamCount; b++)
-    state.matches.push({ id: id++, teamA: a, teamB: b, scoreA: null, scoreB: null });
+  state.roundCount = currentSetCount();
+  state.matches = buildMatches(state.roundCount);
   save();
 }
 
@@ -245,7 +294,7 @@ document.addEventListener("click", e => {
     }
     return;
   }
-  if (!isOrganizer && (t.dataset.rename || t.dataset.remove || t.dataset.teamrename || t.dataset.score || t.dataset.clear || t.dataset.movedir || ["addBtn","bulkBtn","shuffleBtn","swapModeBtn"].includes(t.id))) return;
+  if (!isOrganizer && (t.dataset.rename || t.dataset.remove || t.dataset.teamrename || t.dataset.score || t.dataset.clear || t.dataset.movedir || ["addBtn","bulkBtn","shuffleBtn","swapModeBtn","buildRoundsBtn","addRoundBtn"].includes(t.id))) return;
   if (t.classList.contains("tab")) {
     document.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x === t));
     ["players","teams","matches","standings"].forEach(k => $("tab-" + k).classList.toggle("hidden", k !== t.dataset.tab));
@@ -260,6 +309,21 @@ document.addEventListener("click", e => {
     $("bulkNames").value = ""; save();
   }
   if (t.id === "shuffleBtn") shuffle();
+  if (t.id === "buildRoundsBtn") {
+    const count = Number($("roundSetCount").value) || 1;
+    const hasScores = state.matches.some(m => m.scoreA != null || m.scoreB != null);
+    if (hasScores && !confirm("入力済みのスコアをリセットして、対戦表を作り直しますか？")) { render(); return; }
+    state.roundCount = count;
+    state.matches = buildMatches(count);
+    save();
+  }
+  if (t.id === "addRoundBtn") {
+    const nextSet = state.matches.length ? currentSetCount() + 1 : 1;
+    const nextId = Math.max(0, ...state.matches.map(m => Number(m.id) || 0)) + 1;
+    state.matches.push(...pairingsForSet(nextSet, nextId));
+    state.roundCount = nextSet;
+    save();
+  }
   if (t.id === "swapModeBtn") { swapMode = !swapMode; swapFirst = null; t.textContent = swapMode ? "入れ替えモード終了" : "メンバーを入れ替える"; render(); }
   if (t.dataset.rename) {
     const p = state.players.find(x => x.id == t.dataset.rename);
@@ -311,6 +375,7 @@ document.addEventListener("click", e => {
 $("teamCount").addEventListener("change", e => {
   if (!isOrganizer) { e.target.value = String(state.teamCount); return; }
   state.teamCount = Number(e.target.value);
+  state.roundCount = Number($("roundSetCount").value) || state.roundCount || 1;
   state.players.forEach(p => p.teamId = null); state.matches = []; state.teamNames = {}; save();
 });
 
@@ -335,7 +400,8 @@ if (firebaseConfig.apiKey && firebaseConfig.databaseURL) {
   onValue(stateRef, snap => {
     const v = snap.val();
     if (v === null) { if (isOrganizer) set(stateRef, SEED); connected = true; render(); return; }
-    v.matches = (v.matches || []).map(m => ({ ...m, scoreA: m.scoreA ?? null, scoreB: m.scoreB ?? null }));
+    v.matches = (v.matches || []).map(m => ({ ...m, set: Number(m.set) || 1, scoreA: m.scoreA ?? null, scoreB: m.scoreB ?? null }));
+    v.roundCount = Math.max(1, Number(v.roundCount) || 1, ...v.matches.map(m => Number(m.set) || 1));
     v.teamNames = v.teamNames || {};
     state = v; connected = true;
     $("status").innerHTML = '<span class="live">● 共有中</span> 最新の結果が自動で反映されます';

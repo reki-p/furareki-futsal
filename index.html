@@ -129,7 +129,6 @@
 
   <section id="tab-standings" class="hidden">
     <div id="setStandings"></div>
-    <div class="card"><h2>総合順位</h2><div id="standingsTable"></div></div>
   </section>
 </div>
 
@@ -294,7 +293,6 @@ function render() {
   $("matchList").innerHTML = matchHtml.join("") || '<p class="small">チーム分けをすると対戦表が作られます</p>';
 
   const rows = standings();
-  $("standingsTable").innerHTML = standingsTableHtml(rows, currentSetCount());
 
   const setNumbers = [...new Set(state.matches.map(m => Number(m.set) || 1))].sort((a, b) => a - b);
   const setWinners = [];

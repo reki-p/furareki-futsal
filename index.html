@@ -364,8 +364,9 @@ document.addEventListener("click", e => {
     const name = prompt("チーム名を変更（空でリセット）", teamName(i));
     if (name !== null) { state.teamNames = state.teamNames || {}; if (name.trim()) state.teamNames[i] = name.trim(); else delete state.teamNames[i]; save(); }
   }
-  if (t.dataset.movedir) {
-    const [pid, dir] = t.dataset.movedir.split("|");
+  const moveEl = t.closest("[data-movedir]");
+  if (moveEl) {
+    const [pid, dir] = moveEl.dataset.movedir.split("|");
     const p = state.players.find(x => x.id == pid);
     if (p) {
       const mates = state.players.filter(x => x.teamId === p.teamId);
@@ -379,8 +380,9 @@ document.addEventListener("click", e => {
     }
     return;
   }
-  if (swapMode && t.dataset.member) {
-    const id = Number(t.dataset.member);
+  const memberEl = t.closest("[data-member]");
+  if (swapMode && memberEl) {
+    const id = Number(memberEl.dataset.member);
     if (swapFirst === null) { swapFirst = id; render(); }
     else {
       const a = state.players.find(p => p.id === swapFirst), b = state.players.find(p => p.id === id);

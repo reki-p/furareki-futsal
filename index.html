@@ -58,6 +58,7 @@
   body.viewonly .edit-only{ display:none !important; }
   .set-heading{ margin:18px 0 4px; font-size:15px; font-weight:900; font-style:italic; letter-spacing:.08em; color:var(--accent); text-transform:uppercase; }
   .set-heading:first-child{ margin-top:2px; }
+  .set-winner{ margin:0 0 12px; padding:10px 12px; background:linear-gradient(92deg,#f5c542,#ffdf7e 55%,#d99a16); color:#231a02; font-weight:900; font-style:italic; letter-spacing:.03em; clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%); }
 </style>
 </head>
 <body class="viewonly">
@@ -127,7 +128,8 @@
   </section>
 
   <section id="tab-standings" class="hidden">
-    <div class="card"><h2>順位表</h2><div id="standingsTable"></div></div>
+    <div id="setStandings"></div>
+    <div class="card"><h2>総合順位</h2><div id="standingsTable"></div></div>
   </section>
 </div>
 
@@ -210,9 +212,9 @@ function currentSetCount() {
   return Math.max(1, ...state.matches.map(m => Number(m.set) || 1), Number(state.roundCount) || 1);
 }
 
-function standings() {
+function standings(matchList = state.matches) {
   const rows = Array.from({ length: state.teamCount }, (_, i) => ({ i, p:0, w:0, d:0, l:0, gf:0, ga:0, pts:0 }));
-  for (const m of state.matches) {
+  for (const m of matchList) {
     if (m.scoreA == null || m.scoreB == null) continue;
     const A = rows[m.teamA], B = rows[m.teamB];
     A.p++; B.p++; A.gf += m.scoreA; A.ga += m.scoreB; B.gf += m.scoreB; B.ga += m.scoreA;
@@ -222,6 +224,16 @@ function standings() {
   }
   rows.sort((a,b) => b.pts - a.pts || (b.gf - b.ga) - (a.gf - a.ga) || b.gf - a.gf || a.i - b.i);
   return rows;
+}
+
+function standingsTableHtml(rows) {
+  return `<table><tr><th>順位</th><th>チーム</th><th>試合</th><th>勝</th><th>分</th><th>敗</th><th>得失点差</th><th>勝ち点</th></tr>
+    ${rows.map((r, idx) => `<tr><td>${idx + 1}</td><td>${escapeHtml(teamName(r.i))}</td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gf - r.ga > 0 ? "+" : ""}${r.gf - r.ga}</td><td><b>${r.pts}</b></td></tr>`).join("")}</table>`;
+}
+
+function isSetComplete(setNo) {
+  const setMatches = state.matches.filter(m => (Number(m.set) || 1) === setNo);
+  return setMatches.length > 0 && setMatches.every(m => m.scoreA != null && m.scoreB != null);
 }
 
 function render() {
@@ -263,12 +275,26 @@ function render() {
   $("matchList").innerHTML = matchHtml.join("") || '<p class="small">チーム分けをすると対戦表が作られます</p>';
 
   const rows = standings();
-  $("standingsTable").innerHTML = `<table><tr><th>順位</th><th>チーム</th><th>試合</th><th>勝</th><th>分</th><th>敗</th><th>得失点差</th><th>勝ち点</th></tr>
-    ${rows.map((r, idx) => `<tr><td>${idx + 1}</td><td>${escapeHtml(teamName(r.i))}</td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gf - r.ga > 0 ? "+" : ""}${r.gf - r.ga}</td><td><b>${r.pts}</b></td></tr>`).join("")}</table>`;
+  $("standingsTable").innerHTML = standingsTableHtml(rows);
+
+  const setNumbers = [...new Set(state.matches.map(m => Number(m.set) || 1))].sort((a, b) => a - b);
+  const setWinners = [];
+  $("setStandings").innerHTML = setNumbers.map(setNo => {
+    const setMatches = state.matches.filter(m => (Number(m.set) || 1) === setNo);
+    const setRows = standings(setMatches);
+    const complete = isSetComplete(setNo);
+    if (complete) setWinners.push({ setNo, team: teamName(setRows[0].i) });
+    return `<div class="card"><h2>第${setNo}セット順位</h2>
+      ${complete ? `<div class="set-winner">🏆 第${setNo}セット優勝：${escapeHtml(teamName(setRows[0].i))}</div>` : ""}
+      ${standingsTableHtml(setRows)}</div>`;
+  }).join("");
 
   const allDone = state.matches.length > 0 && state.matches.every(m => m.scoreA != null && m.scoreB != null);
-  $("champion").classList.toggle("hidden", !allDone);
-  if (allDone) $("champion").textContent = `🏆 優勝: ${teamName(rows[0].i)}`;
+  const championLines = [];
+  if (allDone) championLines.push(`🏆 総合優勝：${escapeHtml(teamName(rows[0].i))}`);
+  championLines.push(...setWinners.map(w => `🏆 第${w.setNo}セット優勝：${escapeHtml(w.team)}`));
+  $("champion").classList.toggle("hidden", championLines.length === 0);
+  if (championLines.length) $("champion").innerHTML = championLines.join("<br>");
 }
 
 function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
